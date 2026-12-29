@@ -44,9 +44,7 @@
       min-height: 100vh;
     }
 
-    body {
-      padding-bottom: 84px; /* Space for mobile sticky bottom bar */
-    }
+    body { padding-bottom: 84px; }
 
     /* Sticky Header */
     header {
@@ -85,7 +83,6 @@
       letter-spacing: 0.02em;
     }
     .timer-urgent { color: #F87171 !important; }
-
     .timer-btns { display: flex; gap: 6px; }
 
     .header-meta {
@@ -104,6 +101,7 @@
       flex-wrap: wrap;
       gap: 6px;
       width: 100%;
+      align-items: center;
     }
 
     button {
@@ -116,6 +114,7 @@
       transition: opacity 0.15s, transform 0.05s;
     }
     button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-success { background: var(--success); color: #fff; }
@@ -125,6 +124,16 @@
     .btn-slate { background: #334155; color: #fff; }
     .btn-muted { background: #475569; color: #fff; }
     .btn-sm { padding: 7px 10px; font-size: 12px; }
+
+    .role-badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 999px;
+      margin-left: auto;
+    }
+    .role-viewer { background: #334155; color: #E2E8F0; }
+    .role-editor { background: var(--success); color: #fff; }
 
     /* Layout */
     main {
@@ -162,9 +171,22 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
+    .editing-banner {
+      display: none;
+      background: var(--warn-bg);
+      color: #78350F;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #FDE68A;
+    }
+    .editing-banner.active { display: flex; }
 
-    /* Missions - Touch friendly */
+    /* Missions */
     .missions-list { padding: 6px 10px; }
     .mission-row {
       display: flex;
@@ -320,6 +342,7 @@
   <div class="header-actions">
     <button id="btnExportHistory" class="btn-slate btn-sm">History CSV</button>
     <button id="btnExportMissions" class="btn-slate btn-sm">Mission % CSV</button>
+    <button id="btnToggleRights" class="role-badge role-viewer" type="button">🔒 Viewer (Unlock)</button>
   </div>
 </header>
 
@@ -329,6 +352,10 @@
     <div class="card-header">
       <span>MISSIONS (M01 – M15)</span>
       <button id="btnResetMissions" class="btn-sm" style="background:#F1F5F9;color:#475569;">Clear</button>
+    </div>
+    <div class="editing-banner" id="editingBanner">
+      <span id="editingLabel">Editing Run #—</span>
+      <button id="btnCancelEdit" class="btn-sm btn-slate" type="button">Cancel</button>
     </div>
     <div class="missions-list" id="missionsList"></div>
 
@@ -379,8 +406,9 @@
           </table>
         </div>
         <div class="table-actions">
-          <button id="btnDeleteSelected" class="btn-danger btn-sm">Delete Selected</button>
-          <button id="btnDeleteAll" class="btn-danger-dark btn-sm">Delete All</button>
+          <button id="btnEditSelected" class="btn-warn btn-sm edit-only">Edit Selected</button>
+          <button id="btnDeleteSelected" class="btn-danger btn-sm edit-only">Delete Selected</button>
+          <button id="btnDeleteAll" class="btn-danger-dark btn-sm edit-only">Delete All</button>
         </div>
       </div>
 
@@ -413,10 +441,12 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import {
-    getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDocs, writeBatch
+    getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDocs, writeBatch
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const LOCAL_KEY = "fll_statistika_local_backup";
+  const RIGHTS_KEY = "fll_statistika_is_editor";
+  const ADMIN_PIN = "1234"; // Change this PIN to whatever your team wants
 
   // --- STATE ---
   const missionState = {};
@@ -424,7 +454,56 @@
   let precision = 6;
   let history = [];
   let selectedDocId = null;
+  let editingDocId = null;
   let cloudReady = false;
+  let isEditor = localStorage.getItem(RIGHTS_KEY) === "1";
+
+  // --- RIGHTS / ROLE MANAGEMENT ---
+  const btnToggleRights = document.getElementById("btnToggleRights");
+  const btnSaveDesktop = document.getElementById("btnSaveRunDesktop");
+  const btnSaveMobile = document.getElementById("btnSaveRunMobile");
+
+  function applyRightsUI() {
+    if (isEditor) {
+      btnToggleRights.textContent = "🔓 Editor (Lock)";
+      btnToggleRights.className = "role-badge role-editor";
+    } else {
+      btnToggleRights.textContent = "🔒 Viewer (Unlock)";
+      btnToggleRights.className = "role-badge role-viewer";
+      if (editingDocId) cancelEdit();
+    }
+
+    const saveLabel = isEditor ? (editingDocId ? "Update Run" : "Save Run") : "Unlock to Save";
+    btnSaveDesktop.textContent = saveLabel;
+    btnSaveMobile.textContent = saveLabel;
+
+    document.querySelectorAll(".edit-only").forEach(el => {
+      el.disabled = !isEditor;
+    });
+  }
+
+  function requireEditor() {
+    if (isEditor) return true;
+    const entered = prompt("Enter Editor PIN to make changes:");
+    if (entered === ADMIN_PIN) {
+      isEditor = true;
+      localStorage.setItem(RIGHTS_KEY, "1");
+      applyRightsUI();
+      return true;
+    }
+    if (entered !== null) alert("Wrong PIN. You are still in Viewer (read-only) mode.");
+    return false;
+  }
+
+  btnToggleRights.addEventListener("click", () => {
+    if (isEditor) {
+      isEditor = false;
+      localStorage.removeItem(RIGHTS_KEY);
+      applyRightsUI();
+    } else {
+      requireEditor();
+    }
+  });
 
   // --- TIMER ---
   let timeLeft = 150;
@@ -524,13 +603,23 @@
     }
   }
 
-  document.getElementById("btnResetMissions").addEventListener("click", () => {
+  function resetForm() {
     for (const k of Object.keys(missionState)) missionState[k] = "ei toiminud";
     precision = 6;
     precValEl.textContent = precision;
     buildMissionsUI();
     updateCurrentSummary();
-  });
+  }
+
+  function cancelEdit() {
+    editingDocId = null;
+    document.getElementById("editingBanner").classList.remove("active");
+    resetForm();
+    applyRightsUI();
+  }
+
+  document.getElementById("btnCancelEdit").addEventListener("click", cancelEdit);
+  document.getElementById("btnResetMissions").addEventListener("click", resetForm);
 
   function calcPercent(toimis, pooleldi, total = 15) {
     if (!total) return 0;
@@ -548,7 +637,7 @@
     document.getElementById("mobilePctBadge").textContent = `${pct}%`;
   }
 
-  // --- LOCAL BACKUP HELPERS ---
+  // --- LOCAL BACKUP ---
   function saveLocal() {
     try { localStorage.setItem(LOCAL_KEY, JSON.stringify(history)); } catch {}
   }
@@ -660,7 +749,7 @@
     downloadCSV(`fll_mission_stats_${new Date().toISOString().slice(0, 10)}.csv`, ["Mission", "Toimis", "Pooleldi", "Ei_Toiminud", "Tootamise_Protsent"], getMissionStats());
   });
 
-  // --- FIREBASE INIT (with safe local fallback) ---
+  // --- FIREBASE INIT ---
   const syncStatus = document.getElementById("syncStatus");
   let db = null;
   let runsCol = null;
@@ -679,6 +768,7 @@
   buildMissionsUI();
   updateCurrentSummary();
   renderTimer();
+  applyRightsUI();
 
   try {
     const app = initializeApp(firebaseConfig);
@@ -708,28 +798,45 @@
     syncStatus.style.color = "#FBBF24";
   }
 
+  // --- SAVE / UPDATE RUN ---
   async function saveRun() {
-    const now = new Date();
-    const timestamp = now.toISOString().replace("T", " ").slice(0, 19);
+    if (!requireEditor()) return;
 
+    const now = new Date();
     let toimis = 0, pooleldi = 0, ei = 0;
-    const runData = {
-      Timestamp: timestamp,
-      Precision: precision,
-      createdAt: now.getTime()
-    };
+    const missionPayload = { Precision: precision };
 
     for (const [k, v] of Object.entries(missionState)) {
-      runData[k] = v;
+      missionPayload[k] = v;
       if (v === "toimis") toimis++;
       else if (v === "toimis pooleldi") pooleldi++;
       else ei++;
     }
 
-    runData.Toimis_Count = toimis;
-    runData.Pooleldi_Count = pooleldi;
-    runData.Ei_Toiminud_Count = ei;
-    runData.Tootamise_Protsent = Number(calcPercent(toimis, pooleldi, 15).toFixed(1));
+    missionPayload.Toimis_Count = toimis;
+    missionPayload.Pooleldi_Count = pooleldi;
+    missionPayload.Ei_Toiminud_Count = ei;
+    missionPayload.Tootamise_Protsent = Number(calcPercent(toimis, pooleldi, 15).toFixed(1));
+
+    if (editingDocId) {
+      if (cloudReady && db && !String(editingDocId).startsWith("local_")) {
+        syncStatus.textContent = "Updating...";
+        await updateDoc(doc(db, "runs", editingDocId), missionPayload);
+      } else {
+        history = history.map(r => r.id === editingDocId ? { ...r, ...missionPayload } : r);
+        saveLocal();
+        renderTablesAndKPIs();
+      }
+      cancelEdit();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    const runData = {
+      Timestamp: now.toISOString().replace("T", " ").slice(0, 19),
+      createdAt: now.getTime(),
+      ...missionPayload
+    };
 
     if (cloudReady && runsCol) {
       try {
@@ -746,19 +853,40 @@
       renderTablesAndKPIs();
     }
 
-    for (const k of Object.keys(missionState)) missionState[k] = "ei toiminud";
-    precision = 6;
-    precValEl.textContent = precision;
-    buildMissionsUI();
-    updateCurrentSummary();
+    resetForm();
     resetTimer();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  document.getElementById("btnSaveRunDesktop").addEventListener("click", saveRun);
-  document.getElementById("btnSaveRunMobile").addEventListener("click", saveRun);
+  btnSaveDesktop.addEventListener("click", saveRun);
+  btnSaveMobile.addEventListener("click", saveRun);
 
+  // --- EDIT SELECTED ---
+  document.getElementById("btnEditSelected").addEventListener("click", () => {
+    if (!requireEditor()) return;
+    if (!selectedDocId) return alert("Tap a row in Run History to select it first.");
+    const target = history.find(r => r.id === selectedDocId);
+    if (!target) return;
+
+    editingDocId = target.id;
+    for (let i = 1; i <= 15; i++) {
+      const k = `M${String(i).padStart(2, "0")}`;
+      missionState[k] = target[k] || "ei toiminud";
+    }
+    precision = target.Precision ?? 6;
+    precValEl.textContent = precision;
+    buildMissionsUI();
+    updateCurrentSummary();
+
+    document.getElementById("editingLabel").textContent = `Editing Run #${target.Run} (${(target.Timestamp || "").slice(0, 16)})`;
+    document.getElementById("editingBanner").classList.add("active");
+    applyRightsUI();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  // --- DELETE ---
   document.getElementById("btnDeleteSelected").addEventListener("click", async () => {
+    if (!requireEditor()) return;
     if (!selectedDocId) return alert("Tap a row in Run History to select it first.");
     const target = history.find(r => r.id === selectedDocId);
     if (!target) return;
@@ -771,10 +899,12 @@
       saveLocal();
       renderTablesAndKPIs();
     }
+    if (editingDocId === selectedDocId) cancelEdit();
     selectedDocId = null;
   });
 
   document.getElementById("btnDeleteAll").addEventListener("click", async () => {
+    if (!requireEditor()) return;
     if (!history.length) return alert("No runs to delete.");
     if (!confirm(`Delete ALL ${history.length} runs? This cannot be undone.`)) return;
 
@@ -787,6 +917,7 @@
     history = [];
     saveLocal();
     selectedDocId = null;
+    cancelEdit();
     renderTablesAndKPIs();
   });
 
