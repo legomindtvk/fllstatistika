@@ -283,8 +283,8 @@
     .tab-content.active { display: block; }
 
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 460px; }
-    th, td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 520px; }
+    th, td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th { background: #E2E8F0; font-weight: 700; font-size: 12px; }
     tr.selected-row { background: #DBEAFE !important; }
     tbody tr { cursor: pointer; }
@@ -367,7 +367,7 @@
             <thead>
               <tr>
                 <th>#</th>
-                <th>Time</th>
+                <th>Date & Time</th>
                 <th>Toimis</th>
                 <th>Pooleldi</th>
                 <th>Ei</th>
@@ -588,10 +588,10 @@
     [...history].reverse().forEach(r => {
       const tr = document.createElement("tr");
       if (r.id === selectedDocId) tr.className = "selected-row";
-      const shortTime = (r.Timestamp || "").slice(11, 16) || r.Timestamp;
+      const dateTime = (r.Timestamp || "").slice(0, 16) || r.Timestamp;
       tr.innerHTML = `
         <td>${r.Run}</td>
-        <td>${shortTime}</td>
+        <td>${dateTime}</td>
         <td>${r.Toimis_Count}</td>
         <td>${r.Pooleldi_Count}</td>
         <td>${r.Ei_Toiminud_Count}</td>
