@@ -499,7 +499,7 @@
 
   const LOCAL_KEY = "fll_statistika_local_backup";
   const RIGHTS_KEY = "fll_statistika_is_editor";
-  const ADMIN_PIN = "Simba"; // Change this PIN to whatever your team wants
+  const ADMIN_PIN = "1234"; // Change this PIN to whatever your team wants
 
   // --- STATE ---
   const missionState = {};
@@ -559,6 +559,43 @@
     }
   });
 
+  // --- TIMER END SOUND (Web Audio API) ---
+  let audioCtx = null;
+
+  function unlockAudio() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) audioCtx = new AudioContext();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTimerEndSound() {
+    try {
+      unlockAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      [0, 0.28, 0.56].forEach((offset) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(880, now + offset);
+        gain.gain.setValueAtTime(0.35, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.2);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.22);
+      });
+    } catch (e) {
+      console.warn("Audio play failed:", e);
+    }
+  }
+
   // --- TIMER ---
   let timeLeft = 150;
   let timerInterval = null;
@@ -582,6 +619,8 @@
   }
 
   btnStartTimer.addEventListener("click", () => {
+    unlockAudio();
+
     if (!timerInterval) {
       if (timeLeft <= 0) timeLeft = 150;
       btnStartTimer.textContent = "Pause";
@@ -592,8 +631,11 @@
           renderTimer();
         } else {
           resetTimer();
+          playTimerEndSound();
           if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-          alert("Time's Up! The 2:30 match timer has ended!");
+          setTimeout(() => {
+            alert("Time's Up! The 2:30 match timer has ended!");
+          }, 100);
         }
       }, 1000);
     } else {
