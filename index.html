@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLL Statistika & Taimer</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0F172A" />
+  <style>
+    :root {
+      --bg-dark: #0F172A;
+      --bg-dark-2: #1E293B;
+      --bg-app: #F1F5F9;
+      --bg-card: #FFFFFF;
+      --text-dark: #0F172A;
+      --text-muted: #64748B;
+      --text-light: #F8FAFC;
+      --primary: #2563EB;
+      --primary-hover: #1D4ED8;
+      --success: #16A34A;
+      --success-bg: #DCFCE7;
+      --warn: #D97706;
+      --warn-bg: #FEF3C7;
+      --danger: #DC2626;
+      --danger-dark: #991B1B;
+      --danger-bg: #FEE2E2;
+      --border: #E2E8F0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg-app); color: var(--text-dark); min-height: 100vh; }
+
+    /* Header */
+    header {
+      background: var(--bg-dark);
+      color: var(--text-light);
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 20px;
+    }
+    .timer-box {
+      background: var(--bg-dark-2);
+      padding: 10px 16px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .timer-label-small { font-size: 10px; font-weight: 700; color: #94A3B8; letter-spacing: 0.08em; }
+    .timer-row { display: flex; align-items: center; gap: 10px; }
+    #timerDisplay { font-family: Consolas, monospace; font-size: 32px; font-weight: 700; min-width: 96px; }
+    .timer-urgent { color: #F87171 !important; }
+
+    .header-right { flex: 1; min-width: 280px; }
+    #currentSummary { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    button {
+      border: none;
+      border-radius: 7px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 14px;
+      transition: opacity 0.15s, transform 0.05s;
+    }
+    button:active { transform: scale(0.98); }
+    button:hover { opacity: 0.92; }
+
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warn { background: var(--warn); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger-dark { background: var(--danger-dark); color: #fff; }
+    .btn-slate { background: #334155; color: #fff; }
+    .btn-muted { background: #475569; color: #fff; }
+
+    #syncStatus { font-size: 12px; color: #94A3B8; margin-left: 6px; }
+
+    /* Layout */
+    main {
+      max-width: 1300px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 12px 16px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Missions */
+    .missions-list { padding: 8px 12px; max-height: 62vh; overflow-y: auto; }
+    .mission-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px solid #F1F5F9;
+    }
+    .mission-row:last-child { border-bottom: none; }
+    .mission-name { font-weight: 700; font-size: 14px; width: 42px; }
+    .pill-group { display: flex; gap: 4px; flex: 1; justify-content: flex-end; }
+    .pill {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 6px;
+      background: #F1F5F9;
+      color: var(--text-muted);
+    }
+    .pill.active-fail { background: var(--danger); color: #fff; }
+    .pill.active-half { background: var(--warn); color: #fff; }
+    .pill.active-ok { background: var(--success); color: #fff; }
+
+    .precision-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #F8FAFC;
+      border-top: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .precision-row input {
+      width: 72px;
+      padding: 6px 8px;
+      font-size: 15px;
+      font-weight: 700;
+      text-align: center;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .save-footer { padding: 12px 16px; }
+    .save-footer button { width: 100%; padding: 12px; font-size: 15px; }
+
+    /* Right side */
+    .right-col { display: flex; flex-direction: column; gap: 14px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 600px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi-title { font-size: 10px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.05em; }
+    .kpi-value { font-size: 24px; font-weight: 800; margin-top: 4px; }
+
+    /* Tabs */
+    .tabs-bar {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: #F8FAFC;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 0;
+      padding: 12px 18px;
+      font-size: 13px;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      background: var(--bg-card);
+      border-bottom-color: var(--primary);
+    }
+    .tab-content { padding: 12px; display: none; }
+    .tab-content.active { display: block; }
+
+    .table-wrap { overflow-x: auto; max-height: 55vh; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; text-align: center; border-bottom: 1px solid var(--border); }
+    th { background: #E2E8F0; position: sticky; top: 0; font-weight: 700; }
+    tr.selected-row { background: #DBEAFE !important; }
+    tbody tr { cursor: pointer; }
+    tr.pct-high { background: var(--success-bg); color: #14532D; }
+    tr.pct-mid { background: var(--warn-bg); color: #78350F; }
+    tr.pct-low { background: var(--danger-bg); color: #7F1D1D; }
+
+    .table-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="timer-box">
+    <span class="timer-label-small">MATCH TIMER</span>
+    <div class="timer-row">
+      <span id="timerDisplay">02:30</span>
+      <button id="btnStartTimer" class="btn-success">Start 2:30</button>
+      <button id="btnResetTimer" class="btn-muted">Reset</button>
+    </div>
+  </div>
+
+  <div class="header-right">
+    <div id="currentSummary">Toimis: 0 • Pooleldi: 0 • Ei toiminud: 15 • Töötamise %: 0.0%</div>
+    <div class="header-actions">
+      <button id="btnNewRun" class="btn-primary">+ New 2:30 run</button>
+      <button id="btnExportHistory" class="btn-slate">Download History (CSV)</button>
+      <button id="btnExportMissions" class="btn-slate">Download Mission % (CSV)</button>
+      <span id="syncStatus">Connecting to cloud...</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- Left Card: Missions -->
+  <section class="card">
+    <div class="card-header">MISSIONS (M01 – M15)</div>
+    <div class="missions-list" id="missionsList"></div>
+    <div class="precision-row">
+      <label for="precisionInput">Precision Tokens:</label>
+      <input type="number" id="precisionInput" min="0" max="6" value="6" />
+    </div>
+    <div class="save-footer">
+      <button id="btnSaveRunBottom" class="btn-primary">Save Run</button>
+    </div>
+  </section>
+
+  <!-- Right Column: KPIs + Tabs -->
+  <section class="right-col">
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-title">TOTAL RUNS</div><div class="kpi-value" id="kpiRuns">0</div></div>
+      <div class="kpi-card"><div class="kpi-title">AVG TÖÖTAMISE %</div><div class="kpi-value" id="kpiAvgPct">0.0%</div></div>
+      <div class="kpi-card"><div class="kpi-title">AVG 'TOIMIS'</div><div class="kpi-value" id="kpiAvgToimis">0.0</div></div>
+      <div class="kpi-card"><div class="kpi-title">AVG PRECISION</div><div class="kpi-value" id="kpiAvgPrec">0.0</div></div>
+    </div>
+
+    <div class="card">
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-tab="historyTab">Run History</button>
+        <button class="tab-btn" data-tab="missionTab">Per-Mission % (M01–M15)</button>
+      </div>
+
+      <div id="historyTab" class="tab-content active">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Run #</th>
+                <th>Timestamp</th>
+                <th>Toimis</th>
+                <th>Pooleldi</th>
+                <th>Ei toiminud</th>
+                <th>Töötamise %</th>
+                <th>Precision</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+        <div class="table-actions">
+          <button id="btnDeleteSelected" class="btn-danger">Delete Selected Run</button>
+          <button id="btnDeleteAll" class="btn-danger-dark">Delete All Runs</button>
+        </div>
+      </div>
+
+      <div id="missionTab" class="tab-content">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mission</th>
+                <th>Toimis</th>
+                <th>Toimis pooleldi</th>
+                <th>Ei toiminud</th>
+                <th>Töötamise %</th>
+              </tr>
+            </thead>
+            <tbody id="missionStatsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+  // Firebase is loaded with import() in connectCloud() at the end of this script.
+  // A static import that fails to load would stop the whole script, including the timer, missions and tabs.
+  const FIREBASE_BASE = "https://www.gstatic.com/firebasejs/10.14.1";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCnEadFpGqTt3oBEa8rNCibfoxFvfsON2s",
+    authDomain: "fll-statistika.firebaseapp.com",
+    projectId: "fll-statistika",
+    storageBucket: "fll-statistika.firebasestorage.app",
+    messagingSenderId: "883936390878",
+    appId: "1:883936390878:web:15cf0f4f5ca023e1095c4f",
+    measurementId: "G-HX48ECJE71"
+  };
+
+  // --- STATE ---
+  const missionState = {};
+  for (let i = 1; i <= 15; i++) missionState[`M${String(i).padStart(2, "0")}`] = "ei toiminud";
+
+  let history = [];
+  let selectedDocId = null;
+
+  let cloud = null;         // { fs, db, runsCol } once Firebase has loaded
+  let cloudOnline = false;  // true while the server is answering
+  let saving = false;
+
+  // --- TIMER ---
+  let timeLeft = 150;
+  let timerInterval = null;
+  const timerDisplay = document.getElementById("timerDisplay");
+  const btnStartTimer = document.getElementById("btnStartTimer");
+
+  function renderTimer() {
+    const m = String(Math.floor(timeLeft / 60)).padStart(2, "0");
+    const s = String(timeLeft % 60).padStart(2, "0");
+    timerDisplay.textContent = `${m}:${s}`;
+    timerDisplay.classList.toggle("timer-urgent", timeLeft <= 30);
+  }
+
+  function resetTimer() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    timeLeft = 150;
+    btnStartTimer.textContent = "Start 2:30";
+    btnStartTimer.className = "btn-success";
+    renderTimer();
+  }
+
+  btnStartTimer.addEventListener("click", () => {
+    if (!timerInterval) {
+      if (timeLeft <= 0) timeLeft = 150;
+      btnStartTimer.textContent = "Pause";
+      btnStartTimer.className = "btn-warn";
+      timerInterval = setInterval(() => {
+        if (timeLeft > 0) {
+          timeLeft--;
+          renderTimer();
+        } else {
+          resetTimer();
+          alert("Time's Up! The 2:30 match timer has ended!");
+        }
+      }, 1000);
+    } else {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      btnStartTimer.textContent = "Resume";
+      btnStartTimer.className = "btn-success";
+    }
+  });
+
+  document.getElementById("btnResetTimer").addEventListener("click", resetTimer);
+
+  // --- MISSIONS UI ---
+  const missionsList = document.getElementById("missionsList");
+
+  function buildMissionsUI() {
+    missionsList.innerHTML = "";
+    for (let i = 1; i <= 15; i++) {
+      const key = `M${String(i).padStart(2, "0")}`;
+      const row = document.createElement("div");
+      row.className = "mission-row";
+
+      const label = document.createElement("span");
+      label.className = "mission-name";
+      label.textContent = key;
+
+      const group = document.createElement("div");
+      group.className = "pill-group";
+
+      [
+        ["ei toiminud", "Ei toiminud", "active-fail"],
+        ["toimis pooleldi", "Pooleldi", "active-half"],
+        ["toimis", "Toimis", "active-ok"]
+      ].forEach(([val, text, activeCls]) => {
+        const btn = document.createElement("button");
+        btn.className = "pill" + (missionState[key] === val ? ` ${activeCls}` : "");
+        btn.textContent = text;
+        btn.addEventListener("click", () => {
+          missionState[key] = val;
+          buildMissionsUI();
+          updateCurrentSummary();
+        });
+        group.appendChild(btn);
+      });
+
+      row.appendChild(label);
+      row.appendChild(group);
+      missionsList.appendChild(row);
+    }
+  }
+
+  function calcPercent(toimis, pooleldi, total = 15) {
+    if (!total) return 0;
+    return ((toimis + 0.5 * pooleldi) / total) * 100;
+  }
+
+  function updateCurrentSummary() {
+    const vals = Object.values(missionState);
+    const toimis = vals.filter(v => v === "toimis").length;
+    const pooleldi = vals.filter(v => v === "toimis pooleldi").length;
+    const ei = vals.filter(v => v === "ei toiminud").length;
+    const pct = calcPercent(toimis, pooleldi, 15).toFixed(1);
+    document.getElementById("currentSummary").textContent =
+      `Toimis: ${toimis}  •  Pooleldi: ${pooleldi}  •  Ei toiminud: ${ei}  •  Töötamise %: ${pct}%`;
+  }
+
+  // --- TABS ---
+  const tabButtons = document.querySelectorAll(".tab-btn");
+  tabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      tabButtons.forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".tab-content").forEach((c) => {
+        c.classList.toggle("active", c.id === btn.dataset.tab);
+      });
+    });
+  });
+
+  // --- TABLES & KPIS ---
+  function getMissionStats() {
+    return Object.keys(missionState).map((key) => {
+      const count = (status) => history.filter((r) => r[key] === status).length;
+      const toimis = count("toimis");
+      const pooleldi = count("toimis pooleldi");
+      return {
+        Mission: key,
+        Toimis: toimis,
+        Pooleldi: pooleldi,
+        Ei_Toiminud: count("ei toiminud"),
+        Tootamise_Protsent: Number(calcPercent(toimis, pooleldi, history.length).toFixed(1))
+      };
+    });
+  }
+
+  function buildRow(values) {
+    const tr = document.createElement("tr");
+    values.forEach((value) => {
+      const td = document.createElement("td");
+      td.textContent = value ?? "";
+      tr.appendChild(td);
+    });
+    return tr;
+  }
+
+  function average(field) {
+    if (!history.length) return "0.0";
+    return (history.reduce((sum, r) => sum + (Number(r[field]) || 0), 0) / history.length).toFixed(1);
+  }
+
+  function renderTablesAndKPIs() {
+    if (!history.some((r) => r.id === selectedDocId)) selectedDocId = null;
+
+    // Newest run first
+    const historyRows = [...history].reverse().map((r) => {
+      const tr = buildRow([
+        r.Run, r.Timestamp, r.Toimis_Count, r.Pooleldi_Count, r.Ei_Toiminud_Count,
+        `${(Number(r.Tootamise_Protsent) || 0).toFixed(1)}%`, r.Precision
+      ]);
+      tr.classList.toggle("selected-row", r.id === selectedDocId);
+      tr.addEventListener("click", () => {
+        selectedDocId = r.id;
+        historyRows.forEach((row) => row.classList.toggle("selected-row", row === tr));
+      });
+      return tr;
+    });
+    document.getElementById("historyBody").replaceChildren(...historyRows);
+
+    const missionRows = getMissionStats().map((m) => {
+      const pct = m.Tootamise_Protsent;
+      const tr = buildRow([m.Mission, m.Toimis, m.Pooleldi, m.Ei_Toiminud, `${pct.toFixed(1)}%`]);
+      if (history.length) tr.className = pct >= 80 ? "pct-high" : pct >= 50 ? "pct-mid" : "pct-low";
+      return tr;
+    });
+    document.getElementById("missionStatsBody").replaceChildren(...missionRows);
+
+    document.getElementById("kpiRuns").textContent = history.length;
+    document.getElementById("kpiAvgPct").textContent = `${average("Tootamise_Protsent")}%`;
+    document.getElementById("kpiAvgToimis").textContent = average("Toimis_Count");
+    document.getElementById("kpiAvgPrec").textContent = average("Precision");
+  }
+
+  // --- CLOUD SYNC (FIRESTORE) ---
+  const syncStatus = document.getElementById("syncStatus");
+
+  function setSyncStatus(text, color = "#94A3B8") {
+    syncStatus.textContent = text;
+    syncStatus.style.color = color;
+  }
+
+  function showSynced() {
+    setSyncStatus(`Cloud synced (${history.length} runs)`, "#4ADE80");
+  }
+
+  let connectTimeout = null;
+
+  async function connectCloud() {
+    // Firestore can retry a refused connection forever without reporting an error
+    connectTimeout = setTimeout(() => {
+      setSyncStatus("Cloud not responding – runs can't be saved", "#F87171");
+    }, 10000);
+
+    try {
+      const [{ initializeApp }, fs] = await Promise.all([
+        import(`${FIREBASE_BASE}/firebase-app.js`),
+        import(`${FIREBASE_BASE}/firebase-firestore.js`)
+      ]);
+      const db = fs.getFirestore(initializeApp(firebaseConfig));
+      cloud = { fs, db, runsCol: fs.collection(db, "runs") };
+
+      // includeMetadataChanges reports when the connection drops and comes back
+      fs.onSnapshot(
+        fs.query(cloud.runsCol, fs.orderBy("createdAt", "asc")),
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          clearTimeout(connectTimeout);
+          history = snapshot.docs.map((d, idx) => ({
+            id: d.id,
+            Run: idx + 1,
+            ...d.data()
+          }));
+          cloudOnline = !snapshot.metadata.fromCache;
+          renderTablesAndKPIs();
+          if (!cloudOnline) setSyncStatus("Cloud offline – runs can't be saved", "#F87171");
+          else if (snapshot.metadata.hasPendingWrites) setSyncStatus("Saving...");
+          else showSynced();
+        },
+        handleCloudError
+      );
+    } catch (err) {
+      handleCloudError(err);
+    }
+  }
+
+  function handleCloudError(err) {
+    clearTimeout(connectTimeout);
+    console.warn("Cloud sync unavailable:", err);
+    cloudOnline = false;
+    setSyncStatus("Cloud sync error – runs can't be saved", "#F87171");
+  }
+
+  function requireCloud() {
+    if (cloudOnline) return true;
+    alert("The cloud is not connected, so nothing was changed. Check the connection, then try again or reload the page.");
+    return false;
+  }
+
+  async function saveRun() {
+    if (saving || !requireCloud()) return;
+    const precision = Math.min(6, Math.max(0, parseInt(document.getElementById("precisionInput").value) || 0));
+    const now = new Date();
+    const timestamp = now.toISOString().replace("T", " ").slice(0, 19);
+
+    let toimis = 0, pooleldi = 0, ei = 0;
+    const runData = {
+      Timestamp: timestamp,
+      Precision: precision,
+      createdAt: now.getTime()
+    };
+
+    for (const [k, v] of Object.entries(missionState)) {
+      runData[k] = v;
+      if (v === "toimis") toimis++;
+      else if (v === "toimis pooleldi") pooleldi++;
+      else ei++;
+    }
+
+    runData.Toimis_Count = toimis;
+    runData.Pooleldi_Count = pooleldi;
+    runData.Ei_Toiminud_Count = ei;
+    runData.Tootamise_Protsent = Number(calcPercent(toimis, pooleldi, 15).toFixed(1));
+
+    saving = true;
+    try {
+      setSyncStatus("Saving...");
+      await cloud.fs.addDoc(cloud.runsCol, runData);
+      for (const k of Object.keys(missionState)) missionState[k] = "ei toiminud";
+      document.getElementById("precisionInput").value = 6;
+      buildMissionsUI();
+      updateCurrentSummary();
+      resetTimer();
+    } catch (e) {
+      if (cloudOnline) showSynced();
+      alert("Could not save to cloud: " + e.message);
+    } finally {
+      saving = false;
+    }
+  }
+
+  document.getElementById("btnNewRun").addEventListener("click", saveRun);
+  document.getElementById("btnSaveRunBottom").addEventListener("click", saveRun);
+
+  // --- DELETE ---
+  document.getElementById("btnDeleteSelected").addEventListener("click", async () => {
+    if (!selectedDocId) {
+      alert("Please click a row in the Run History table to select it first.");
+      return;
+    }
+    const target = history.find(r => r.id === selectedDocId);
+    if (!target || !requireCloud()) return;
+    if (!confirm(`Are you sure you want to delete Run #${target.Run} (${target.Timestamp})?`)) return;
+
+    try {
+      await cloud.fs.deleteDoc(cloud.fs.doc(cloud.db, "runs", target.id));
+    } catch (e) {
+      alert("Could not delete the run: " + e.message);
+    }
+  });
+
+  document.getElementById("btnDeleteAll").addEventListener("click", async () => {
+    if (!requireCloud()) return;
+    if (!history.length) {
+      alert("There are no runs to delete.");
+      return;
+    }
+    if (!confirm(`Are you sure you want to delete ALL ${history.length} runs? This cannot be undone.`)) return;
+
+    try {
+      const ids = history.map((r) => r.id);
+      // Firestore allows at most 500 writes per batch
+      for (let i = 0; i < ids.length; i += 500) {
+        const batch = cloud.fs.writeBatch(cloud.db);
+        ids.slice(i, i + 500).forEach((id) => batch.delete(cloud.fs.doc(cloud.db, "runs", id)));
+        await batch.commit();
+      }
+    } catch (e) {
+      alert("Could not delete all runs: " + e.message);
+    }
+  });
+
+  // --- CSV EXPORT ---
+  function downloadCSV(name, fields, rows) {
+    const escape = (value) => {
+      const text = String(value ?? "");
+      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const lines = [fields, ...rows.map((r) => fields.map((f) => r[f]))];
+    // The leading BOM makes Excel read the file as UTF-8
+    const csv = "\uFEFF" + lines.map((line) => line.map(escape).join(",") + "\r\n").join("");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const now = new Date();
+    const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("");
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${name}_${date}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  document.getElementById("btnExportHistory").addEventListener("click", () => {
+    if (!history.length) {
+      alert("There is no run history to download yet.");
+      return;
+    }
+    downloadCSV("fll_stats", [
+      "Run", "Timestamp", "Toimis_Count", "Pooleldi_Count", "Ei_Toiminud_Count",
+      "Tootamise_Protsent", "Precision", ...Object.keys(missionState)
+    ], history);
+  });
+
+  document.getElementById("btnExportMissions").addEventListener("click", () => {
+    if (!history.length) {
+      alert("There is no run history to calculate mission stats yet.");
+      return;
+    }
+    downloadCSV("fll_mission_stats",
+      ["Mission", "Toimis", "Pooleldi", "Ei_Toiminud", "Tootamise_Protsent"], getMissionStats());
+  });
+
+  // --- START ---
+  // The interface is drawn first; the cloud connects afterwards and is allowed to fail.
+  buildMissionsUI();
+  updateCurrentSummary();
+  renderTimer();
+  renderTablesAndKPIs();
+  connectCloud();
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("service-worker.js").catch((err) => {
+      console.warn("Service worker not registered:", err);
+    });
+  }
+</script>
+</body>
+</html>
