@@ -225,11 +225,11 @@
     .pill.active-half { background: var(--warn); color: #fff; }
     .pill.active-ok { background: var(--success); color: #fff; }
 
-    .precision-row {
+    .precision-row, .points-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 16px;
+      padding: 12px 16px;
       background: #F8FAFC;
       border-top: 1px solid var(--border);
       font-weight: 700;
@@ -246,6 +246,18 @@
       border-radius: 8px;
     }
     #precisionVal { font-size: 20px; font-weight: 800; min-width: 24px; text-align: center; }
+
+    #pointsInput {
+      width: 110px;
+      padding: 8px 10px;
+      font-size: 18px;
+      font-weight: 800;
+      text-align: center;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text-dark);
+    }
 
     .save-footer { padding: 12px 14px; display: none; }
     .save-footer button { width: 100%; padding: 13px; font-size: 15px; }
@@ -271,8 +283,8 @@
     .mobile-save-bar button { flex: 1; padding: 13px; font-size: 15px; }
     .mobile-pct-badge {
       font-weight: 800;
-      font-size: 15px;
-      padding: 0 8px;
+      font-size: 14px;
+      padding: 0 6px;
       color: var(--text-dark);
       white-space: nowrap;
     }
@@ -320,7 +332,7 @@
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 520px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 580px; }
     th, td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th { background: #E2E8F0; font-weight: 700; font-size: 12px; }
     tr.selected-row { background: #DBEAFE !important; }
@@ -350,7 +362,7 @@
   </div>
 
   <div class="header-meta">
-    <div id="currentSummary">Toimis: 0 • Pooleldi: 0 • Ei: 15 • 0.0%</div>
+    <div id="currentSummary">Toimis: 0 • Pooleldi: 0 • Ei: 15 • 0.0% • 0 pts</div>
     <span id="syncStatus">Connecting to cloud...</span>
   </div>
 
@@ -383,6 +395,11 @@
       </div>
     </div>
 
+    <div class="points-row">
+      <label for="pointsInput">2:30 Match Points</label>
+      <input type="number" id="pointsInput" min="0" max="999" inputmode="numeric" value="0" />
+    </div>
+
     <div class="save-footer">
       <button id="btnSaveRunDesktop" class="btn-primary">Save Run</button>
     </div>
@@ -392,8 +409,8 @@
   <section class="right-col">
     <div class="kpi-grid">
       <div class="kpi-card"><div class="kpi-title">TOTAL RUNS</div><div class="kpi-value" id="kpiRuns">0</div></div>
+      <div class="kpi-card"><div class="kpi-title">AVG POINTS</div><div class="kpi-value" id="kpiAvgPts">0</div></div>
       <div class="kpi-card"><div class="kpi-title">AVG TÖÖTAMISE %</div><div class="kpi-value" id="kpiAvgPct">0.0%</div></div>
-      <div class="kpi-card"><div class="kpi-title">AVG 'TOIMIS'</div><div class="kpi-value" id="kpiAvgToimis">0.0</div></div>
       <div class="kpi-card"><div class="kpi-title">AVG PRECISION</div><div class="kpi-value" id="kpiAvgPrec">0.0</div></div>
     </div>
 
@@ -410,6 +427,7 @@
               <tr>
                 <th>#</th>
                 <th>Date & Time</th>
+                <th>Points</th>
                 <th>Toimis</th>
                 <th>Pooleldi</th>
                 <th>Ei</th>
@@ -449,7 +467,7 @@
 
 <!-- Fixed bottom Save Run bar on phone -->
 <div class="mobile-save-bar">
-  <span class="mobile-pct-badge" id="mobilePctBadge">0.0%</span>
+  <span class="mobile-pct-badge" id="mobilePctBadge">0.0% • 0 pts</span>
   <button id="btnSaveRunMobile" class="btn-primary">Save Run</button>
 </div>
 
@@ -461,12 +479,13 @@
 
   const LOCAL_KEY = "fll_statistika_local_backup";
   const RIGHTS_KEY = "fll_statistika_is_editor";
-  const ADMIN_PIN = "Simba"; // Change this PIN to whatever your team wants
+  const ADMIN_PIN = "1234"; // Change this PIN to whatever your team wants
 
   // --- STATE ---
   const missionState = {};
   for (let i = 1; i <= 15; i++) missionState[`M${String(i).padStart(2, "0")}`] = "ei toiminud";
   let precision = 6;
+  let points = 0;
   let history = [];
   let selectedDocId = null;
   let editingDocId = null;
@@ -567,8 +586,10 @@
 
   document.getElementById("btnResetTimer").addEventListener("click", resetTimer);
 
-  // --- PRECISION STEPPER ---
+  // --- PRECISION & POINTS INPUTS ---
   const precValEl = document.getElementById("precisionVal");
+  const pointsInput = document.getElementById("pointsInput");
+
   document.getElementById("btnPrecMinus").addEventListener("click", () => {
     precision = Math.max(0, precision - 1);
     precValEl.textContent = precision;
@@ -576,6 +597,10 @@
   document.getElementById("btnPrecPlus").addEventListener("click", () => {
     precision = Math.min(6, precision + 1);
     precValEl.textContent = precision;
+  });
+  pointsInput.addEventListener("input", () => {
+    points = Math.max(0, parseInt(pointsInput.value, 10) || 0);
+    updateCurrentSummary();
   });
 
   // --- MISSIONS UI ---
@@ -622,6 +647,8 @@
     for (const k of Object.keys(missionState)) missionState[k] = "ei toiminud";
     precision = 6;
     precValEl.textContent = precision;
+    points = 0;
+    pointsInput.value = 0;
     buildMissionsUI();
     updateCurrentSummary();
   }
@@ -648,8 +675,8 @@
     const ei = vals.filter(v => v === "ei toiminud").length;
     const pct = calcPercent(toimis, pooleldi, 15).toFixed(1);
     document.getElementById("currentSummary").textContent =
-      `Toimis: ${toimis} • Pooleldi: ${pooleldi} • Ei: ${ei} • ${pct}%`;
-    document.getElementById("mobilePctBadge").textContent = `${pct}%`;
+      `Toimis: ${toimis} • Pooleldi: ${pooleldi} • Ei: ${ei} • ${pct}% • ${points} pts`;
+    document.getElementById("mobilePctBadge").textContent = `${pct}% • ${points} pts`;
   }
 
   // --- LOCAL BACKUP ---
@@ -693,9 +720,11 @@
       const tr = document.createElement("tr");
       if (r.id === selectedDocId) tr.className = "selected-row";
       const dateTime = (r.Timestamp || "").slice(0, 16) || r.Timestamp;
+      const pts = r.Points ?? 0;
       tr.innerHTML = `
         <td>${r.Run}</td>
         <td>${dateTime}</td>
+        <td><strong>${pts}</strong></td>
         <td>${r.Toimis_Count}</td>
         <td>${r.Pooleldi_Count}</td>
         <td>${r.Ei_Toiminud_Count}</td>
@@ -711,8 +740,8 @@
 
     const n = history.length;
     document.getElementById("kpiRuns").textContent = n;
+    document.getElementById("kpiAvgPts").textContent = n ? Math.round(history.reduce((a, b) => a + (Number(b.Points) || 0), 0) / n) : "0";
     document.getElementById("kpiAvgPct").textContent = n ? `${(history.reduce((a, b) => a + b.Tootamise_Protsent, 0) / n).toFixed(1)}%` : "0.0%";
-    document.getElementById("kpiAvgToimis").textContent = n ? (history.reduce((a, b) => a + b.Toimis_Count, 0) / n).toFixed(1) : "0.0";
     document.getElementById("kpiAvgPrec").textContent = n ? (history.reduce((a, b) => a + b.Precision, 0) / n).toFixed(1) : "0.0";
 
     const missionBody = document.getElementById("missionStatsBody");
@@ -755,7 +784,7 @@
 
   document.getElementById("btnExportHistory").addEventListener("click", () => {
     if (!history.length) return alert("No run history to download yet.");
-    const headers = ["Run", "Timestamp", "Toimis_Count", "Pooleldi_Count", "Ei_Toiminud_Count", "Tootamise_Protsent", "Precision", ...Array.from({ length: 15 }, (_, i) => `M${String(i + 1).padStart(2, "0")}`)];
+    const headers = ["Run", "Timestamp", "Points", "Toimis_Count", "Pooleldi_Count", "Ei_Toiminud_Count", "Tootamise_Protsent", "Precision", ...Array.from({ length: 15 }, (_, i) => `M${String(i + 1).padStart(2, "0")}`)];
     downloadCSV(`fll_stats_${new Date().toISOString().slice(0, 10)}.csv`, headers, history);
   });
 
@@ -818,8 +847,9 @@
     if (!requireEditor()) return;
 
     const now = new Date();
+    const safePoints = Math.max(0, parseInt(pointsInput.value, 10) || 0);
     let toimis = 0, pooleldi = 0, ei = 0;
-    const missionPayload = { Precision: precision };
+    const missionPayload = { Precision: precision, Points: safePoints };
 
     for (const [k, v] of Object.entries(missionState)) {
       missionPayload[k] = v;
@@ -890,6 +920,8 @@
     }
     precision = target.Precision ?? 6;
     precValEl.textContent = precision;
+    points = target.Points ?? 0;
+    pointsInput.value = points;
     buildMissionsUI();
     updateCurrentSummary();
 
