@@ -348,6 +348,46 @@
       margin-top: 12px;
       flex-wrap: wrap;
     }
+
+    /* Login Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--bg-card);
+      border-radius: 14px;
+      padding: 20px;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    }
+    .modal-card h2 { font-size: 18px; margin-bottom: 6px; }
+    .modal-card p { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
+    .form-field { margin-bottom: 12px; }
+    .form-field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; color: var(--text-muted); }
+    .form-field input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 15px;
+    }
+    .login-error {
+      color: var(--danger);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
   </style>
 </head>
 <body>
@@ -370,7 +410,7 @@
     <button id="btnExportHistory" class="btn-slate btn-sm">History CSV</button>
     <button id="btnExportMissions" class="btn-slate btn-sm">Mission % CSV</button>
     <button id="btnExportMonthly" class="btn-slate btn-sm">Monthly CSV</button>
-    <button id="btnToggleRights" class="role-badge role-viewer" type="button">🔒 Viewer (Unlock)</button>
+    <button id="btnToggleRights" class="role-badge role-viewer" type="button">🔒 Viewer (Sign in)</button>
   </div>
 </header>
 
@@ -402,7 +442,7 @@
     </div>
 
     <div class="save-footer">
-      <button id="btnSaveRunDesktop" class="btn-primary">Save Run</button>
+      <button id="btnSaveRunDesktop" class="btn-primary">Sign in to Save</button>
     </div>
   </section>
 
@@ -488,18 +528,40 @@
 <!-- Fixed bottom Save Run bar on phone -->
 <div class="mobile-save-bar">
   <span class="mobile-pct-badge" id="mobilePctBadge">0.0% • 0 pts</span>
-  <button id="btnSaveRunMobile" class="btn-primary">Save Run</button>
+  <button id="btnSaveRunMobile" class="btn-primary">Sign in to Save</button>
+</div>
+
+<!-- Firebase Editor Login Modal -->
+<div class="modal-backdrop" id="loginModal">
+  <form class="modal-card" id="loginForm">
+    <h2>Editor Sign In</h2>
+    <p>Sign in with your team Firebase account to save, edit, or delete runs.</p>
+    <div class="login-error" id="loginError"></div>
+    <div class="form-field">
+      <label for="loginEmail">Email</label>
+      <input type="email" id="loginEmail" required autocomplete="email" placeholder="coach@yourteam.ee" />
+    </div>
+    <div class="form-field">
+      <label for="loginPassword">Password</label>
+      <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••" />
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn-muted btn-sm" id="btnCancelLogin">Cancel</button>
+      <button type="submit" class="btn-primary btn-sm" id="btnSubmitLogin">Sign In</button>
+    </div>
+  </form>
 </div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import {
+    getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import {
     getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDocs, writeBatch
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const LOCAL_KEY = "fll_statistika_local_backup";
-  const RIGHTS_KEY = "fll_statistika_is_editor";
-  const ADMIN_PIN = "Simba"; // Change this PIN to whatever your team wants
 
   // --- STATE ---
   const missionState = {};
@@ -510,24 +572,32 @@
   let selectedDocId = null;
   let editingDocId = null;
   let cloudReady = false;
-  let isEditor = localStorage.getItem(RIGHTS_KEY) === "1";
+  let currentUser = null;
+  let auth = null;
 
-  // --- RIGHTS / ROLE MANAGEMENT ---
+  // --- AUTH / ROLE MANAGEMENT ---
   const btnToggleRights = document.getElementById("btnToggleRights");
   const btnSaveDesktop = document.getElementById("btnSaveRunDesktop");
   const btnSaveMobile = document.getElementById("btnSaveRunMobile");
+  const loginModal = document.getElementById("loginModal");
+  const loginForm = document.getElementById("loginForm");
+  const loginError = document.getElementById("loginError");
+  const btnSubmitLogin = document.getElementById("btnSubmitLogin");
 
   function applyRightsUI() {
+    const isEditor = Boolean(currentUser);
     if (isEditor) {
-      btnToggleRights.textContent = "🔓 Editor (Lock)";
+      btnToggleRights.textContent = "🔓 Editor (Sign out)";
       btnToggleRights.className = "role-badge role-editor";
+      btnToggleRights.title = currentUser.email || "";
     } else {
-      btnToggleRights.textContent = "🔒 Viewer (Unlock)";
+      btnToggleRights.textContent = "🔒 Viewer (Sign in)";
       btnToggleRights.className = "role-badge role-viewer";
+      btnToggleRights.title = "";
       if (editingDocId) cancelEdit();
     }
 
-    const saveLabel = isEditor ? (editingDocId ? "Update Run" : "Save Run") : "Unlock to Save";
+    const saveLabel = isEditor ? (editingDocId ? "Update Run" : "Save Run") : "Sign in to Save";
     btnSaveDesktop.textContent = saveLabel;
     btnSaveMobile.textContent = saveLabel;
 
@@ -536,26 +606,60 @@
     });
   }
 
+  function openLoginModal() {
+    loginError.style.display = "none";
+    loginError.textContent = "";
+    loginModal.classList.add("open");
+    setTimeout(() => document.getElementById("loginEmail").focus(), 50);
+  }
+
+  function closeLoginModal() {
+    loginModal.classList.remove("open");
+    loginForm.reset();
+  }
+
   function requireEditor() {
-    if (isEditor) return true;
-    const entered = prompt("Enter Editor PIN to make changes:");
-    if (entered === ADMIN_PIN) {
-      isEditor = true;
-      localStorage.setItem(RIGHTS_KEY, "1");
-      applyRightsUI();
-      return true;
-    }
-    if (entered !== null) alert("Wrong PIN. You are still in Viewer (read-only) mode.");
+    if (currentUser) return true;
+    openLoginModal();
     return false;
   }
 
-  btnToggleRights.addEventListener("click", () => {
-    if (isEditor) {
-      isEditor = false;
-      localStorage.removeItem(RIGHTS_KEY);
-      applyRightsUI();
+  btnToggleRights.addEventListener("click", async () => {
+    if (currentUser && auth) {
+      await signOut(auth);
     } else {
-      requireEditor();
+      openLoginModal();
+    }
+  });
+
+  document.getElementById("btnCancelLogin").addEventListener("click", closeLoginModal);
+  loginModal.addEventListener("click", (e) => {
+    if (e.target === loginModal) closeLoginModal();
+  });
+
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!auth) {
+      loginError.textContent = "Firebase Auth is unavailable offline.";
+      loginError.style.display = "block";
+      return;
+    }
+
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value;
+    loginError.style.display = "none";
+    btnSubmitLogin.disabled = true;
+    btnSubmitLogin.textContent = "Signing in...";
+
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      closeLoginModal();
+    } catch (err) {
+      loginError.textContent = "Invalid email or password.";
+      loginError.style.display = "block";
+    } finally {
+      btnSubmitLogin.disabled = false;
+      btnSubmitLogin.textContent = "Sign In";
     }
   });
 
@@ -929,8 +1033,14 @@
 
   try {
     const app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
     db = getFirestore(app);
     runsCol = collection(db, "runs");
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      applyRightsUI();
+    });
 
     onSnapshot(query(runsCol, orderBy("createdAt", "asc")), (snapshot) => {
       cloudReady = true;
@@ -979,7 +1089,12 @@
     if (editingDocId) {
       if (cloudReady && db && !String(editingDocId).startsWith("local_")) {
         syncStatus.textContent = "Updating...";
-        await updateDoc(doc(db, "runs", editingDocId), missionPayload);
+        try {
+          await updateDoc(doc(db, "runs", editingDocId), missionPayload);
+        } catch (err) {
+          alert("Permission denied or network error. Make sure you are signed in.");
+          return;
+        }
       } else {
         history = history.map(r => r.id === editingDocId ? { ...r, ...missionPayload } : r);
         saveLocal();
@@ -1000,10 +1115,9 @@
       try {
         syncStatus.textContent = "Saving...";
         await addDoc(runsCol, runData);
-      } catch {
-        history.push({ id: `local_${now.getTime()}`, Run: history.length + 1, ...runData });
-        saveLocal();
-        renderTablesAndKPIs();
+      } catch (err) {
+        alert("Permission denied or network error. Make sure you are signed in.");
+        return;
       }
     } else {
       history.push({ id: `local_${now.getTime()}`, Run: history.length + 1, ...runData });
@@ -1053,7 +1167,12 @@
     if (!confirm(`Delete Run #${target.Run}?`)) return;
 
     if (cloudReady && db && !String(selectedDocId).startsWith("local_")) {
-      await deleteDoc(doc(db, "runs", selectedDocId));
+      try {
+        await deleteDoc(doc(db, "runs", selectedDocId));
+      } catch (err) {
+        alert("Permission denied or network error. Make sure you are signed in.");
+        return;
+      }
     } else {
       history = history.filter(r => r.id !== selectedDocId).map((r, i) => ({ ...r, Run: i + 1 }));
       saveLocal();
@@ -1069,10 +1188,15 @@
     if (!confirm(`Delete ALL ${history.length} runs? This cannot be undone.`)) return;
 
     if (cloudReady && runsCol) {
-      const snap = await getDocs(runsCol);
-      const batch = writeBatch(db);
-      snap.docs.forEach(d => batch.delete(d.ref));
-      await batch.commit();
+      try {
+        const snap = await getDocs(runsCol);
+        const batch = writeBatch(db);
+        snap.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      } catch (err) {
+        alert("Permission denied or network error. Make sure you are signed in.");
+        return;
+      }
     }
     history = [];
     saveLocal();
