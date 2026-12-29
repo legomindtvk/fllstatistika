@@ -314,8 +314,8 @@
       background: transparent;
       color: var(--text-muted);
       border-radius: 0;
-      padding: 13px 10px;
-      font-size: 13px;
+      padding: 13px 6px;
+      font-size: 12px;
       border-bottom: 3px solid transparent;
     }
     .tab-btn.active {
@@ -332,7 +332,7 @@
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 580px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 520px; }
     th, td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th { background: #E2E8F0; font-weight: 700; font-size: 12px; }
     tr.selected-row { background: #DBEAFE !important; }
@@ -369,6 +369,7 @@
   <div class="header-actions">
     <button id="btnExportHistory" class="btn-slate btn-sm">History CSV</button>
     <button id="btnExportMissions" class="btn-slate btn-sm">Mission % CSV</button>
+    <button id="btnExportMonthly" class="btn-slate btn-sm">Monthly CSV</button>
     <button id="btnToggleRights" class="role-badge role-viewer" type="button">🔒 Viewer (Unlock)</button>
   </div>
 </header>
@@ -417,6 +418,7 @@
     <div class="card">
       <div class="tabs-bar">
         <button class="tab-btn active" data-tab="historyTab">Run History</button>
+        <button class="tab-btn" data-tab="monthlyTab">Monthly Stats</button>
         <button class="tab-btn" data-tab="missionTab">Per-Mission %</button>
       </div>
 
@@ -442,6 +444,24 @@
           <button id="btnEditSelected" class="btn-warn btn-sm edit-only">Edit Selected</button>
           <button id="btnDeleteSelected" class="btn-danger btn-sm edit-only">Delete Selected</button>
           <button id="btnDeleteAll" class="btn-danger-dark btn-sm edit-only">Delete All</button>
+        </div>
+      </div>
+
+      <div id="monthlyTab" class="tab-content">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th>Runs</th>
+                <th>Avg Points</th>
+                <th>Best Points</th>
+                <th>Avg %</th>
+                <th>Avg Prec</th>
+              </tr>
+            </thead>
+            <tbody id="monthlyStatsBody"></tbody>
+          </table>
         </div>
       </div>
 
@@ -693,7 +713,7 @@
     } catch {}
   }
 
-  // --- RENDER TABLES & KPIS ---
+  // --- STATS HELPERS ---
   function getMissionStats() {
     const n = history.length;
     const stats = [];
@@ -713,6 +733,37 @@
     return stats;
   }
 
+  function getMonthlyStats() {
+    const groups = {};
+    for (const r of history) {
+      const month = (r.Timestamp || "").slice(0, 7) || "Unknown";
+      if (!groups[month]) groups[month] = [];
+      groups[month].push(r);
+    }
+
+    return Object.keys(groups)
+      .sort()
+      .reverse()
+      .map(month => {
+        const rows = groups[month];
+        const count = rows.length;
+        const ptsArr = rows.map(r => Number(r.Points) || 0);
+        const avgPts = Math.round(ptsArr.reduce((a, b) => a + b, 0) / count);
+        const bestPts = Math.max(...ptsArr);
+        const avgPct = Number((rows.reduce((a, b) => a + (Number(b.Tootamise_Protsent) || 0), 0) / count).toFixed(1));
+        const avgPrec = Number((rows.reduce((a, b) => a + (Number(b.Precision) || 0), 0) / count).toFixed(1));
+        return {
+          Month: month,
+          Runs: count,
+          Avg_Points: avgPts,
+          Best_Points: bestPts,
+          Avg_Percent: avgPct,
+          Avg_Precision: avgPrec
+        };
+      });
+  }
+
+  // --- RENDER TABLES & KPIS ---
   function renderTablesAndKPIs() {
     const historyBody = document.getElementById("historyBody");
     historyBody.innerHTML = "";
@@ -736,6 +787,21 @@
         renderTablesAndKPIs();
       });
       historyBody.appendChild(tr);
+    });
+
+    const monthlyBody = document.getElementById("monthlyStatsBody");
+    monthlyBody.innerHTML = "";
+    getMonthlyStats().forEach(m => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><strong>${m.Month}</strong></td>
+        <td>${m.Runs}</td>
+        <td><strong>${m.Avg_Points}</strong></td>
+        <td>${m.Best_Points}</td>
+        <td>${m.Avg_Percent.toFixed(1)}%</td>
+        <td>${m.Avg_Precision.toFixed(1)}</td>
+      `;
+      monthlyBody.appendChild(tr);
     });
 
     const n = history.length;
@@ -791,6 +857,11 @@
   document.getElementById("btnExportMissions").addEventListener("click", () => {
     if (!history.length) return alert("No run history yet.");
     downloadCSV(`fll_mission_stats_${new Date().toISOString().slice(0, 10)}.csv`, ["Mission", "Toimis", "Pooleldi", "Ei_Toiminud", "Tootamise_Protsent"], getMissionStats());
+  });
+
+  document.getElementById("btnExportMonthly").addEventListener("click", () => {
+    if (!history.length) return alert("No run history yet.");
+    downloadCSV(`fll_monthly_stats_${new Date().toISOString().slice(0, 10)}.csv`, ["Month", "Runs", "Avg_Points", "Best_Points", "Avg_Percent", "Avg_Precision"], getMonthlyStats());
   });
 
   // --- FIREBASE INIT ---
